@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HomeWork 8</title>
+<meta name="description" content="Homework 8 – Statistics (MSc Cybersecurity, Sapienza): correlation, least-squares regression, the two regression lines, r as the geometric mean of the slopes, independence implies uncorrelation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\(',right:'\\)',display:false}]})"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+
+<aside class="index">
+  <a class="back" href="../">← All homeworks</a>
+  <div class="brand">
+    <span class="stamp">Two Lines, One r</span>
+    <div><small>correlation · least squares · independence</small></div>
+  </div>
+  <nav id="toc">
+    <a href="#corr"><span>01</span>What correlation measures</a>
+    <a href="#ls"><span>02</span>Solving for a and b</a>
+    <a href="#two"><span>03</span>Two lines and their r</a>
+    <a href="#lab"><span>04</span>Regression lab</a>
+    <a href="#galton"><span>05</span>Galton: regression to the mean</a>
+    <a href="#limits"><span>06</span>What r cannot see</a>
+    <a href="#indep"><span>07</span>Independence ⇒ uncorrelation</a>
+    <a href="#impl"><span>08</span>Implementation notes</a>
+  </nav>
+  <div class="meta">
+    Statistics · MSc Cybersecurity<br>
+    Sapienza Università di Roma<br>
+    <span class="who">Student: <b>Davide Palmieri 2058889</b></span>
+  </div>
+</aside>
+
+<main>
+<header class="hero">
+  <p class="kicker mono">CASE FILE · HOMEWORK 8 · A.Y. 2026/27</p>
+  <h1>Two Lines, One r</h1>
+  <p class="sub">Correlation measures how well a straight line describes a cloud of points; regression finds that line.
+  There are always two least-squares lines, one predicting \(y\) from \(x\) and one predicting \(x\) from \(y\), and
+  their slopes hide the correlation coefficient: \(r^2=b_{y|x}\,b_{x|y}\). We derive it, check it on real data (Galton's
+  heights, NSL-KDD traffic, Anscombe's quartet, or your own points) and prove why independence forces \(r=0\) but not the
+  other way round.</p>
+  <dl class="casefile mono">
+    <div><dt>Derivations</dt><dd>normal equations · Cauchy–Schwarz · r as a cosine</dd></div>
+    <div><dt>Data</dt><dd>Galton 1886 · NSL-KDD · Anscombe 1973 · click-to-add points</dd></div>
+    <div><dt>Proof</dt><dd>independence ⇒ Cov = 0, with two counterexamples to the converse</dd></div>
+    <div><dt>Stack</dt><dd>vanilla JS + Canvas 2D</dd></div>
+  </dl>
+</header>
+
+<!-- ============ 01 CORRELATION ============ -->
+<section id="corr" class="sec">
+  <div class="sec-head"><span class="num">01</span><h2>What correlation measures</h2></div>
+  <p class="lede">Given \(n\) pairs \((x_i,y_i)\), write the deviations from the means as \(\tilde x_i=x_i-\bar x\),
+  \(\tilde y_i=y_i-\bar y\) and the three sums that everything in this homework is built from:</p>
+  $$S_{xx}=\sum_i\tilde x_i^{\,2},\qquad S_{yy}=\sum_i\tilde y_i^{\,2},\qquad S_{xy}=\sum_i\tilde x_i\tilde y_i .$$
+  <div class="two">
+    <div class="box">
+      <h3>Covariance, then standardize</h3>
+      <p>The covariance \(s_{xy}=S_{xy}/(n-1)\) is positive when large \(x\) go with large \(y\) (both deviations of the same
+      sign) and negative otherwise. Its size depends on the units: measure heights in centimetres instead of inches and it
+      grows by \(2.54^2\). Dividing by both standard deviations removes the units:</p>
+      $$r=\frac{s_{xy}}{s_x s_y}=\frac{S_{xy}}{\sqrt{S_{xx}S_{yy}}}.$$
+      <p>The factors \(n-1\) cancel, so \(r\) is the same with \(n\) or \(n-1\) in the denominators. \(r\) is unchanged by any
+      change of units or origin \(x\mapsto\alpha x+\beta\) with \(\alpha>0\) (the sign flips if \(\alpha&lt;0\)).</p>
+    </div>
+    <div class="box">
+      <h3>Why \(-1\le r\le 1\): r is a cosine</h3>
+      <p>Put the deviations in two vectors \(\tilde{\mathbf x},\tilde{\mathbf y}\in\mathbb R^n\). Then
+      \(S_{xy}=\langle\tilde{\mathbf x},\tilde{\mathbf y}\rangle\), \(S_{xx}=\|\tilde{\mathbf x}\|^2\), \(S_{yy}=\|\tilde{\mathbf y}\|^2\), so</p>
+      $$r=\frac{\langle\tilde{\mathbf x},\tilde{\mathbf y}\rangle}{\|\tilde{\mathbf x}\|\,\|\tilde{\mathbf y}\|}=\cos\theta .$$
+      <p>By Cauchy–Schwarz \(|\langle u,v\rangle|\le\|u\|\|v\|\), hence \(|r|\le1\), with equality exactly when
+      \(\tilde{\mathbf y}=c\,\tilde{\mathbf x}\): all points on one line. \(r=0\) means the two deviation vectors are
+      orthogonal. The figure on the right redraws this angle for the dataset currently loaded in the lab (section 04).</p>
+    </div>
+  </div>
+  <div class="two">
+    <div class="figure"><div class="fig-title">r = cos θ for the lab dataset</div><canvas id="cvAngle" class="h280"></canvas><p class="cap mono" id="angleCap"></p></div>
+    <div class="figure"><div class="fig-title">How strong is strong? Four clouds of 300 points</div><canvas id="cvGallery" class="h280"></canvas><p class="cap">Bivariate normal samples with r = 0.2, 0.5, 0.8, 0.95. Even r = 0.5 is a visibly loose cloud: r measures <em>linear</em> association, and r² is the share of variance a line explains (25% at r = 0.5).</p></div>
+  </div>
+</section>
+
+<!-- ============ 02 LEAST SQUARES ============ -->
+<section id="ls" class="sec">
+  <div class="sec-head"><span class="num">02</span><h2>The regression problem: solving for a and b</h2></div>
+  <p class="lede">Regression asks for the line \(\hat y=a+bx\) that predicts \(y\) best. "Best" means the smallest sum of
+  squared vertical errors:</p>
+  $$Q(a,b)=\sum_{i=1}^n\big(y_i-a-bx_i\big)^2 .$$
+  <div class="two">
+    <div class="box">
+      <h3>Derivation</h3>
+      <p>\(Q\) is a convex quadratic in \((a,b)\), so the minimum is where both partial derivatives vanish (the
+      <em>normal equations</em>):</p>
+      $$\frac{\partial Q}{\partial a}=-2\sum_i(y_i-a-bx_i)=0\ \Longrightarrow\ a=\bar y-b\,\bar x,$$
+      <p>so the line passes through the centre of mass \((\bar x,\bar y)\). Substituting, \(y_i-a-bx_i=\tilde y_i-b\tilde x_i\) and</p>
+      $$Q(b)=S_{yy}-2bS_{xy}+b^2S_{xx},\qquad Q'(b)=-2S_{xy}+2bS_{xx}=0 .$$
+      $$\boxed{\,b=\frac{S_{xy}}{S_{xx}}=r\,\frac{s_y}{s_x},\qquad a=\bar y-b\,\bar x\,}$$
+      <p>\(Q''(b)=2S_{xx}>0\) whenever the \(x_i\) are not all equal, so this is the unique minimum. Plugging back gives the
+      residual sum of squares \(Q_{\min}=S_{yy}(1-r^2)\): the line explains the fraction \(R^2=r^2\) of the variance of \(y\).</p>
+    </div>
+    <div class="box">
+      <h3>Two facts used later</h3>
+      <ul class="impl">
+        <li>The residuals \(e_i=y_i-\hat y_i\) sum to zero (first normal equation) and are uncorrelated with \(x\):
+        \(\sum_i e_i\tilde x_i=S_{xy}-bS_{xx}=0\) (second normal equation). Geometrically, \(\mathbf e\perp\tilde{\mathbf x}\):
+        the fitted values are the orthogonal projection of \(\tilde{\mathbf y}\) on \(\tilde{\mathbf x}\).</li>
+        <li>In standard units \(z_x=\tilde x/s_x\), \(z_y=\tilde y/s_y\) the slope is just \(r\): \(\hat z_y=r\,z_x\). Since
+        \(|r|\le1\), the prediction is always <em>closer to the mean</em> (in SD units) than the predictor. This is
+        "regression to the mean", the phenomenon that gave the method its name (section 05).</li>
+      </ul>
+    </div>
+  </div>
+  <p class="note">Try it: move the two sliders to search for the minimum of \(Q\) by hand on the small 8-point example (x = 1…8). The map shows
+  \(\log Q(a,b)\); the cross is the closed-form solution.</p>
+  <div class="toolbar">
+    <label>a <output id="aOut" class="mono"></output><input type="range" id="aSl" min="0" max="1000" step="1" value="300"></label>
+    <label>b <output id="bOut" class="mono"></output><input type="range" id="bSl" min="0" max="1000" step="1" value="700"></label>
+    <button class="btn2" id="snapBtn">jump to the least-squares solution</button>
+  </div>
+  <div class="two">
+    <div class="figure"><div class="fig-title">Your line and its squared errors</div><canvas id="cvHand" class="h300"></canvas></div>
+    <div class="figure"><div class="fig-title">Landscape of Q(a, b)</div><canvas id="cvQ" class="h300"></canvas><p class="cap mono" id="qCap"></p></div>
+  </div>
+</section>
+
+<!-- ============ 03 TWO LINES ============ -->
+<section id="two" class="sec">
+  <div class="sec-head"><span class="num">03</span><h2>Two regression lines, and r as their geometric mean</h2></div>
+  <div class="two">
+    <div class="box">
+      <h3>Swapping the roles</h3>
+      <p>Predicting \(x\) from \(y\) is a different problem: minimize the squared <em>horizontal</em> errors
+      \(\sum_i(x_i-a'-b'y_i)^2\). The same derivation with \(x\) and \(y\) exchanged gives</p>
+      $$b_{y|x}=\frac{S_{xy}}{S_{xx}},\qquad b_{x|y}=\frac{S_{xy}}{S_{yy}} .$$
+      <p>Multiplying,</p>
+      $$b_{y|x}\,b_{x|y}=\frac{S_{xy}^2}{S_{xx}S_{yy}}=r^2
+      \quad\Longrightarrow\quad r=\operatorname{sign}(S_{xy})\sqrt{b_{y|x}\,b_{x|y}} .$$
+      <p>Both slopes have the sign of \(S_{xy}\), so their product is never negative and the square root is real; the sign
+      of \(r\) is the common sign of the two slopes.</p>
+    </div>
+    <div class="box">
+      <h3>Why there are two lines</h3>
+      <p>In the \((x,y)\) plane the second line is \(x=a'+b_{x|y}y\), i.e. \(y\) has slope \(1/b_{x|y}\). The two lines
+      coincide only if \(b_{y|x}=1/b_{x|y}\), that is \(r^2=1\). Otherwise:</p>
+      <ul class="impl">
+        <li>both pass through \((\bar x,\bar y)\);</li>
+        <li>in standard units their slopes are \(r\) and \(1/r\): the \(y|x\) line is flatter than the "SD line"
+        (slope \(\pm s_y/s_x\)) and the \(x|y\) line is steeper, so the SD line lies between them;</li>
+        <li>when \(r=0\) they become horizontal (\(\hat y=\bar y\)) and vertical (\(\hat x=\bar x\)): knowing one variable
+        does not move the prediction of the other.</li>
+      </ul>
+      <p>The angle between the lines is therefore a picture of \(r\): drag the slider.</p>
+      <div class="toolbar"><label>r <output id="rOut" class="mono">0.60</output><input type="range" id="rSl" min="-0.99" max="0.99" step="0.01" value="0.6"></label></div>
+    </div>
+  </div>
+  <div class="two">
+    <div class="figure"><div class="fig-title">Standard units: slopes r, 1/r and ±1</div><canvas id="cvScissors" class="h360"></canvas></div>
+    <div class="answer">
+      <h3>What to notice</h3>
+      <ul class="impl">
+        <li>The two lines open like scissors around the SD line. In standard units the angle between them depends on
+        \(r\) alone: it is 90° at \(r=0\) and closes to 0° as \(|r|\to1\).</li>
+        <li>The y|x line is <em>not</em> the axis of the ellipse of points. It goes through the middle of each vertical strip,
+        while the axis (the SD line) goes through its corners. This is why the line under-predicts large \(x\) and
+        over-predicts small \(x\).</li>
+        <li>Geometric mean: the slope of the y|x line is \(r\); the x|y line, written as \(x\) on \(y\), also has slope \(r\).
+        In general units these are \(r\,s_y/s_x\) and \(r\,s_x/s_y\): the units cancel in the product, which leaves \(r^2\).</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 04 LAB ============ -->
+<section id="lab" class="sec">
+  <div class="sec-head"><span class="num">04</span><h2>Regression lab: any dataset, both lines, one identity</h2></div>
+  <p class="lede">Pick a dataset or paste your own. Both regression lines are computed from \(S_{xx},S_{yy},S_{xy}\), and the
+  identity \(|r|=\sqrt{b_{y|x}b_{x|y}}\) is checked numerically. On the plot you can <b>click to add a point</b> and
+  <b>drag a point</b> to move it: watch the two lines and \(r\) react, especially to a single far-away point.</p>
+  <div class="toolbar">
+    <label>dataset <select id="dsSel" class="select">
+      <option value="galton">Galton 1886: father → son height (481 sons)</option>
+      <option value="bytes">NSL-KDD: src_bytes vs dst_bytes (1,500 connections)</option>
+      <option value="count">NSL-KDD: count vs srv_count (1,500 connections)</option>
+      <option value="a1">Anscombe I</option><option value="a2">Anscombe II</option><option value="a3">Anscombe III</option><option value="a4">Anscombe IV</option>
+      <option value="small">small example: 8 points</option>
+      <option value="custom">your data (paste below)</option>
+    </select></label>
+    <label id="unitLbl">units <select id="unitSel" class="select"><option value="in">inches</option><option value="cm">centimetres</option></select></label>
+    <label id="logLbl">scale <select id="logSel" class="select"><option value="raw">raw bytes</option><option value="log">log₁₀(1 + bytes)</option></select></label>
+    <label id="grpLbl">traffic <select id="grpSel" class="select"><option value="all">all</option><option value="normal">normal only</option><option value="attack">attacks only</option></select></label>
+  </div>
+  <div id="customBox" hidden>
+    <textarea class="txt" id="csvIn" spellcheck="false">x, y
+1.0, 2.1
+2.0, 2.9
+3.0, 4.2
+4.0, 4.8
+5.0, 6.3
+6.0, 6.8</textarea>
+    <div class="btnrow"><button class="btn2" id="csvGo">use these data</button><span class="note" id="csvMsg"></span></div>
+  </div>
+  <div class="btnrow">
+    <button class="btn2 on" id="tgYX">y|x line</button><button class="btn2 on" id="tgXY">x|y line</button>
+    <button class="btn2" id="tgSD">SD line</button><button class="btn2" id="tgRes">vertical residuals</button>
+    <button class="btn2" id="resetPts">reset dataset</button>
+  </div>
+  <div class="two">
+    <div class="figure"><div class="fig-title" id="labTitle">Scatter and both regression lines</div><canvas id="cvLab" class="h400 pick"></canvas><p class="cap" id="labCap"></p></div>
+    <div>
+      <dl class="kpi" id="labKpi"></dl>
+      <div class="eqline" id="eqYX"></div>
+      <div class="eqline" id="eqXY"></div>
+      <p class="note">r is unitless; b<sub>y|x</sub> is in units of y per unit of x and b<sub>x|y</sub> the reverse, so their product is unitless too, as r² must be.</p>
+    </div>
+  </div>
+  <div class="figure"><div class="fig-title">Verification on every dataset: r versus sign · √(b · b′)</div><div class="tablewrap"><table class="ledger" id="idTable"></table></div></div>
+  <div class="figure" id="rowBox"><div class="fig-title">Step-by-step table (shown for n ≤ 30)</div><div class="tablewrap"><table class="ledger" id="rowTable"></table></div></div>
+</section>
+
+<!-- ============ 05 GALTON ============ -->
+<section id="galton" class="sec">
+  <div class="sec-head"><span class="num">05</span><h2>Galton: where the word "regression" comes from</h2></div>
+  <p class="lede">In 1886 Francis Galton measured the heights of parents and their adult children and found that sons of
+  very tall fathers were tall, but on average <em>less</em> tall than their fathers; he called it "regression towards
+  mediocrity". The paradox: in the same data, fathers of very tall sons are also less tall than their sons. Both are true,
+  because there are two regression lines, and each one pulls towards the mean.</p>
+  <div class="toolbar">
+    <label>"very tall" threshold (inches) <output id="thOut" class="mono">72</output><input type="range" id="thSl" min="70" max="75" step="0.5" value="72"></label>
+  </div>
+  <div class="two">
+    <div class="figure"><div class="fig-title">Tall fathers (blue band) and tall sons (red band)</div><canvas id="cvGalton" class="h360"></canvas></div>
+    <div>
+      <div class="tablewrap"><table class="ledger" id="galTable"></table></div>
+      <p class="note" id="galNote"></p>
+      <div class="callout"><b>No biology needed.</b> Regression to the mean follows from \(|r|&lt;1\) alone: if the
+      standardized heights have correlation \(r\), the best prediction of one from the other is \(r\) times it. Any
+      imperfectly correlated pair behaves this way: a host with an extreme alert count today will usually look less extreme
+      tomorrow even if nothing was fixed, a classic trap when evaluating a security countermeasure on the worst offenders.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 06 LIMITS ============ -->
+<section id="limits" class="sec">
+  <div class="sec-head"><span class="num">06</span><h2>What r cannot see</h2></div>
+  <p class="lede">\(r\) and the regression lines are summaries of a single linear trend. Three real situations where the
+  summary misleads, all computed live from the data in this page.</p>
+  <div class="ans-grid">
+    <div class="figure"><div class="fig-title">Anscombe I</div><canvas id="cvA1" class="h230"></canvas><p class="cap mono" id="capA1"></p></div>
+    <div class="figure"><div class="fig-title">Anscombe II</div><canvas id="cvA2" class="h230"></canvas><p class="cap mono" id="capA2"></p></div>
+    <div class="figure"><div class="fig-title">Anscombe III</div><canvas id="cvA3" class="h230"></canvas><p class="cap mono" id="capA3"></p></div>
+    <div class="figure"><div class="fig-title">Anscombe IV</div><canvas id="cvA4" class="h230"></canvas><p class="cap mono" id="capA4"></p></div>
+  </div>
+  <div class="two">
+    <div class="answer">
+      <h3>1 · Same r, different stories</h3>
+      <p>Anscombe built four datasets with the same means, variances, \(r\approx0.816\) and the same two regression lines: a
+      genuine linear trend, a curve, a perfect line spoiled by one outlier, and a vertical stack where a single point
+      creates the whole correlation. Always plot the data before trusting \(r\).</p>
+    </div>
+    <div class="answer">
+      <h3>2 · Heavy tails and outliers (NSL-KDD bytes)</h3>
+      <p id="bytesTxt"></p>
+    </div>
+  </div>
+  <div class="answer">
+    <h3>3 · Mixtures (NSL-KDD count vs srv_count)</h3>
+    <p id="countTxt"></p>
+  </div>
+</section>
+
+<!-- ============ 07 INDEPENDENCE ============ -->
+<section id="indep" class="sec">
+  <div class="sec-head"><span class="num">07</span><h2>Independence implies uncorrelation (and not conversely)</h2></div>
+  <div class="two">
+    <div class="box">
+      <h3>Theorem</h3>
+      <p>If \(X\) and \(Y\) are independent and \(E|X|,E|Y|&lt;\infty\), then \(E[XY]=E[X]E[Y]\), hence
+      \(\operatorname{Cov}(X,Y)=E[XY]-E[X]E[Y]=0\), and \(\rho_{XY}=0\) whenever both variances are positive.</p>
+      <h3>Proof, discrete case</h3>
+      <p>Independence means the joint law factorizes, \(p(x,y)=p_X(x)\,p_Y(y)\) for all \(x,y\) (the HW6 definition:
+      every conditional distribution equals the marginal). Then</p>
+      $$E[XY]=\sum_x\sum_y xy\,p(x,y)=\sum_x\sum_y xy\,p_X(x)p_Y(y)=\Big(\sum_x x\,p_X(x)\Big)\Big(\sum_y y\,p_Y(y)\Big)=E[X]\,E[Y].$$
+      <h3>Continuous case</h3>
+      <p>With densities \(f(x,y)=f_X(x)f_Y(y)\), the double integral splits the same way (Fubini's theorem applies because
+      \(\iint|xy|f_Xf_Y=E|X|\,E|Y|&lt;\infty\)):</p>
+      $$E[XY]=\iint xy\,f_X(x)f_Y(y)\,dx\,dy=\int x f_X(x)\,dx\int y f_Y(y)\,dy=E[X]E[Y].\qquad\blacksquare$$
+      <p>The same argument gives more: \(E[g(X)h(Y)]=E[g(X)]E[h(Y)]\) for <em>every</em> pair of functions. Independence
+      kills all correlations, between \(X^2\) and \(Y^2\), \(|X|\) and \(\log|Y|\), and so on. Uncorrelation only kills the
+      linear one, \(g(x)=x,\ h(y)=y\). That asymmetry is why the converse fails.</p>
+    </div>
+    <div class="box">
+      <h3>The converse is false: two counterexamples</h3>
+      <p><b>Random sign.</b> \(X\sim\mathcal N(0,1)\), \(S=\pm1\) with probability \(\tfrac12\) independent of \(X\), and
+      \(Y=SX\). Then \(Y\sim\mathcal N(0,1)\) too, and \(E[XY]=E[S]\,E[X^2]=0\): uncorrelated. But \(|Y|=|X|\) always, so
+      knowing \(X\) leaves only two possible values of \(Y\). It also shows that two normal variables with \(r=0\) need not be
+      independent; that implication holds only when they are <em>jointly</em> normal.</p>
+      <p><b>Point on a circle.</b> \(U\sim\text{Uniform}(0,2\pi)\), \(X=\cos U\), \(Y=\sin U\). By symmetry
+      \(E[X]=E[Y]=0\) and \(E[XY]=\tfrac12E[\sin2U]=0\), yet \(X^2+Y^2=1\): \(Y\) is determined up to its sign.</p>
+      <p>In both cases a nonlinear transformation exposes the dependence: \(r(X^2,Y^2)=+1\) for the random sign and
+      \(-1\) for the circle, while independence would force it to be 0.</p>
+      <div class="toolbar">
+        <label>pair <select id="pairSel" class="select">
+          <option value="indep">independent: X, Y ~ N(0,1)</option>
+          <option value="sign" selected>random sign: Y = S·X</option>
+          <option value="circle">circle: (cos U, sin U)</option>
+          <option value="parab">parabola: Y = X² + noise</option></select></label>
+        <label>n <output id="nOut" class="mono">500</output><input type="range" id="nSl" min="1" max="4" step="0.1" value="2.7"></label>
+      </div>
+    </div>
+  </div>
+  <div class="two">
+    <div class="figure"><div class="fig-title">The sample</div><canvas id="cvPair" class="h300"></canvas><p class="cap mono" id="pairCap"></p></div>
+    <div class="figure"><div class="fig-title">r(X, Y) vs r(X², Y²) over 2,000 repeated samples</div><canvas id="cvRdist" class="h300"></canvas><p class="cap mono" id="rdistCap"></p></div>
+  </div>
+  <p class="note">Even for truly independent data the sample \(r\) is not exactly 0: under independence (finite variances)
+  \(\sqrt n\,r\to\mathcal N(0,1)\) in distribution, the CLT of HW7 again. So "\(|r|&lt;1.96/\sqrt n\)" is what "no
+  linear correlation" looks like in a finite sample, and a small \(r\) is never proof of independence.</p>
+</section>
+
+<!-- ============ 08 IMPLEMENTATION ============ -->
+<section id="impl" class="sec">
+  <div class="sec-head"><span class="num">08</span><h2>Implementation notes</h2></div>
+  <ul class="impl">
+    <li><b>Numerics.</b> \(S_{xx},S_{yy},S_{xy}\) are computed in two passes (means first, then centred sums), which avoids
+      the cancellation of the textbook formula \(\sum x_i^2-n\bar x^2\) (the HW4 lesson). The identity check prints
+      \(|\,|r|-\sqrt{b_{y|x}b_{x|y}}\,|\), which is at the level of floating-point rounding (\(\sim10^{-16}\)).</li>
+    <li><b>Data.</b> Galton: R package HistData, <code>GaltonFamilies</code> (934 children of 205 families; the 481 sons are
+      used). NSL-KDD: 1,500 connections drawn at random (seed 2058889) from KDDTest+ (22,544 rows), columns
+      <code>src_bytes</code>, <code>dst_bytes</code>, <code>count</code>, <code>srv_count</code> and the label. Anscombe: R
+      <code>datasets::anscombe</code>. Galton heights are drawn with a small jitter because they are recorded to the half inch.</li>
+    <li><b>Lab interaction.</b> Click on an empty spot to add a point, drag to move one; coordinates are converted back
+      through the inverse of the plot's scale, and everything is recomputed on each move.</li>
+    <li><b>Simulations.</b> Seeded mulberry32 generator, Box–Muller normals; 2,000 replications per setting.</li>
+    <li><b>No libraries.</b> Plots on Canvas 2D; only KaTeX is loaded for formulas.</li>
+  </ul>
+</section>
+
+<footer class="foot mono">HomeWork 8 · HW8 · Statistics, MSc Cybersecurity — Sapienza Università di Roma</footer>
+</main>
+</div>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
