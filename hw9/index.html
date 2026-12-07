@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HomeWork 9</title>
+<meta name="description" content="Homework 9 – Statistics (MSc Cybersecurity, Sapienza): simulating a Poisson process, exponential and Erlang laws with proofs; parabolic regression and the coefficient of determination.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\(',right:'\\)',display:false}]})"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+
+<aside class="index">
+  <a class="back" href="../">← All homeworks</a>
+  <div class="brand">
+    <span class="stamp">Clocks &amp; Curves</span>
+    <div><small>Poisson process · parabolic regression</small></div>
+  </div>
+  <nav id="toc">
+    <a href="#model"><span>01</span>The process, built from scratch</a>
+    <a href="#sim"><span>02</span>Simulator and empirical laws</a>
+    <a href="#proofs"><span>03</span>Proofs</a>
+    <a href="#paradox"><span>04</span>The inspection paradox</a>
+    <a href="#parab"><span>05</span>Least-squares parabola</a>
+    <a href="#lab"><span>06</span>Regression lab</a>
+    <a href="#r2"><span>07</span>R² versus r²</a>
+    <a href="#impl"><span>08</span>Implementation notes</a>
+  </nav>
+  <div class="meta">
+    Statistics · MSc Cybersecurity<br>
+    Sapienza Università di Roma<br>
+    <span class="who">Student: <b>Davide Palmieri 2058889</b></span>
+  </div>
+</aside>
+
+<main>
+<header class="hero">
+  <p class="kicker mono">CASE FILE · HOMEWORK 9 · A.Y. 2026/27</p>
+  <h1>Clocks and Curves</h1>
+  <p class="sub">Exercise 1 treats a stream of intrusion attempts on an SSH honeypot as a Poisson process. We build it
+  <em>without</em> assuming the answer, measure the arrival and interarrival times, and prove the exponential and Erlang
+  laws. Exercise 2 replaces the regression line with a parabola and asks what the coefficient of determination \(R^2\) becomes,
+  and when it is still the square of Pearson's \(r\).</p>
+  <dl class="casefile mono">
+    <div><dt>Exercise 1</dt><dd>3 constructions · Exp(λ) · Erlang(k, λ) · Poisson counts · KS tests</dd></div>
+    <div><dt>Exercise 2</dt><dd>3×3 normal equations · R² decomposition · cars 1920s, Anscombe II, generator</dd></div>
+    <div><dt>Proofs</dt><dd>Bernoulli limit · survival · infinitesimal Erlang · orthogonal split of R²</dd></div>
+    <div><dt>Stack</dt><dd>vanilla JS + Canvas 2D</dd></div>
+  </dl>
+</header>
+
+<p class="part">Exercise 1 · Poisson process</p>
+
+<!-- ============ 01 MODEL ============ -->
+<section id="model" class="sec">
+  <div class="sec-head"><span class="num">01</span><h2>The process, built from scratch</h2></div>
+  <p class="lede">\(N(t)\) counts the login attempts reaching the honeypot in \([0,t]\). It is a Poisson process with
+  rate \(\lambda\) (attempts per minute) if \(N(0)=0\), increments over disjoint intervals are independent, and
+  \(N(s+t)-N(s)\sim\text{Poisson}(\lambda t)\). The arrival times are \(T_k=\inf\{t:N(t)\ge k\}\), the interarrival
+  times \(W_k=T_k-T_{k-1}\) (with \(T_0=0\)).</p>
+  <div class="two">
+    <div class="box">
+      <h3>A trap in the obvious simulation</h3>
+      <p>The usual recipe draws \(W_k=-\ln(1-U)/\lambda\) and cumulates them. It is correct, but as a check of the
+      theory it is circular: it <em>assumes</em> that the gaps are i.i.d. exponential, which is the very result we are asked
+      to verify. The default here is therefore a construction that knows nothing about exponentials:</p>
+      <p><b>Bernoulli slots.</b> Cut time into slots of width \(\Delta\). In each slot an attempt arrives with probability
+      \(p=\lambda\Delta\), independently. As \(\Delta\to0\) this is the definition of the process in the limit (section 03),
+      so exponential gaps and Erlang arrival times must <em>emerge</em> from it.</p>
+    </div>
+    <div class="box">
+      <h3>Three constructions, one process</h3>
+      <ul class="impl">
+        <li><b>Bernoulli slots</b> (default): coin flips with success probability \(p\). The gaps are geometric multiples of
+        \(\Delta\), which become exponential as \(p\to0\): set \(p=0.2\) to see the discretization, \(p=0.0001\) to see it vanish.</li>
+        <li><b>Exponential gaps</b>: the textbook recipe, by inverse transform.</li>
+        <li><b>Count, then scatter</b>: draw \(N\sim\text{Poisson}(\lambda L)\) for a block of length \(L\), then place the
+        \(N\) points uniformly at random in the block and sort them. Uses the fact that, given the count, arrival times are
+        uniform order statistics.</li>
+      </ul>
+      <p>If the theory is right, the three produce the same empirical laws. Switching between them in the simulator is
+      itself a test.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 02 SIM ============ -->
+<section id="sim" class="sec">
+  <div class="sec-head"><span class="num">02</span><h2>Simulator and empirical distributions</h2></div>
+  <div class="toolbar">
+    <label>construction <select id="ctor" class="select">
+      <option value="slots">Bernoulli slots</option><option value="gaps">exponential gaps</option><option value="scatter">count, then scatter</option></select></label>
+    <label id="pLbl">slot probability p <select id="pSel" class="select"><option>0.2</option><option>0.05</option><option>0.01</option><option selected>0.001</option><option>0.0001</option></select></label>
+    <label>λ per minute <output id="lamOut" class="mono">1.5</output><input type="range" id="lam" min="0.2" max="5" step="0.1" value="1.5"></label>
+    <label>horizon T (min) <output id="TOut" class="mono">10</output><input type="range" id="Tsl" min="2" max="30" step="1" value="10"></label>
+    <label>paths <select id="mSel" class="select"><option>200</option><option selected>2000</option><option>10000</option></select></label>
+    <label>seed <input type="number" id="seed" class="select" value="3" style="width:72px"></label>
+  </div>
+  <div class="two">
+    <div class="figure"><div class="fig-title">30 trajectories of N(t), with λt ± 2√(λt)</div><canvas id="cvPaths" class="h300"></canvas></div>
+    <div class="figure"><div class="fig-title">Counts N(T): simulated frequencies vs Poisson(λT)</div><canvas id="cvCount" class="h300"></canvas></div>
+  </div>
+  <div class="two">
+    <div class="figure"><div class="fig-title">Interarrival times W: histogram vs λe<sup>−λt</sup></div><canvas id="cvGap" class="h300"></canvas></div>
+    <div class="figure"><div class="fig-title">Survival P(W &gt; t) on a log axis: the exponential is a straight line</div><canvas id="cvSurv" class="h300"></canvas></div>
+  </div>
+  <div class="toolbar"><label>arrival index k <output id="kOut" class="mono">3</output><input type="range" id="kSl" min="1" max="20" step="1" value="3"></label></div>
+  <div class="two">
+    <div class="figure"><div class="fig-title">Arrival time T<sub>k</sub>: histogram vs Erlang(k, λ)</div><canvas id="cvErl" class="h300"></canvas></div>
+    <div class="figure"><div class="fig-title">Empirical CDFs of T<sub>1</sub> … T<sub>20</sub> (thin) vs Erlang CDFs (dashed)</div><canvas id="cvFan" class="h300"></canvas></div>
+  </div>
+  <div class="figure"><div class="fig-title">Empirical versus theoretical</div><div class="tablewrap"><table class="ledger" id="simTable"></table></div><p class="cap" id="simCap"></p></div>
+</section>
+
+<!-- ============ 03 PROOFS ============ -->
+<section id="proofs" class="sec">
+  <div class="sec-head"><span class="num">03</span><h2>Proofs of the theoretical laws</h2></div>
+  <div class="two">
+    <div class="box">
+      <h3>1 · From coin flips to Poisson counts</h3>
+      <p>With slots of width \(\Delta=t/n\) and success probability \(p=\lambda t/n\), the number of arrivals in \([0,t]\) is
+      \(\text{Bin}(n,\lambda t/n)\). For fixed \(j\),</p>
+      $$\binom{n}{j}\Big(\frac{\lambda t}{n}\Big)^j\Big(1-\frac{\lambda t}{n}\Big)^{n-j}
+      =\frac{(\lambda t)^j}{j!}\cdot\underbrace{\frac{n(n-1)\cdots(n-j+1)}{n^j}}_{\to1}\cdot\underbrace{\Big(1-\frac{\lambda t}{n}\Big)^{n}}_{\to e^{-\lambda t}}\cdot\underbrace{\Big(1-\frac{\lambda t}{n}\Big)^{-j}}_{\to1}
+      \;\longrightarrow\;e^{-\lambda t}\frac{(\lambda t)^j}{j!}.$$
+      <p>Disjoint intervals use disjoint sets of independent slots, so their counts are independent: in the limit we get
+      exactly the three axioms of section 01.</p>
+      <h3>2 · The first arrival is exponential</h3>
+      <p>The first arrival comes after \(t\) if and only if there is no arrival in \([0,t]\):</p>
+      $$P(T_1>t)=P(N(t)=0)=e^{-\lambda t}\quad\Longrightarrow\quad F_{T_1}(t)=1-e^{-\lambda t},\quad f_{T_1}(t)=\lambda e^{-\lambda t},\ t\ge0 .$$
+      <p>In the slot model the same event is "the first \(m=t/\Delta\) flips all fail": \((1-p)^{m}=(1-\lambda\Delta)^{t/\Delta}\to
+      e^{-\lambda t}\). The geometric law of the discrete gap converges in distribution to the exponential, the HW7 notion of
+      convergence at work.</p>
+    </div>
+    <div class="box">
+      <h3>3 · All gaps are i.i.d. Exp(λ)</h3>
+      <p>Condition on the first \(k\) arrivals, \(T_1=t_1,\dots,T_k=t_k\). This information concerns only the process on
+      \([0,t_k]\). The event \(\{W_{k+1}>s\}\) is "no arrival in \((t_k,t_k+s]\)", an interval disjoint from \([0,t_k]\), so by
+      independent and stationary increments</p>
+      $$P(W_{k+1}>s\mid T_1=t_1,\dots,T_k=t_k)=P\big(N(t_k+s)-N(t_k)=0\big)=e^{-\lambda s}.$$
+      <p>The conditional law does not depend on the past: \(W_{k+1}\) is independent of \(W_1,\dots,W_k\) and is Exp(λ).
+      (Conditioning on the random time \(T_k\) is legitimate because the process restarts at stopping times: the strong
+      Markov property.) Moments: \(E[W]=\int_0^\infty e^{-\lambda s}ds=1/\lambda\), \(E[W^2]=2/\lambda^2\), \(\mathrm{Var}(W)=1/\lambda^2\).</p>
+      <h3>4 · The k-th arrival is Erlang(k, λ)</h3>
+      <p>The \(k\)-th arrival falls in \([t,t+dt)\) exactly when there are \(k-1\) arrivals in \([0,t)\) and one in
+      \([t,t+dt)\). These intervals are disjoint, so the probabilities multiply:</p>
+      $$f_{T_k}(t)\,dt=\underbrace{e^{-\lambda t}\frac{(\lambda t)^{k-1}}{(k-1)!}}_{P(N(t)=k-1)}\cdot\underbrace{\lambda\,dt}_{\text{one arrival in }dt}
+      \;\Longrightarrow\;f_{T_k}(t)=\frac{\lambda^k t^{k-1}e^{-\lambda t}}{(k-1)!},\ t\ge0 .$$
+      <p>Check by moment generating functions: \(T_k=W_1+\dots+W_k\) with i.i.d. gaps, so
+      \(M_{T_k}(s)=\big(\tfrac{\lambda}{\lambda-s}\big)^k\) for \(s&lt;\lambda\), the MGF of the Gamma\((k,\lambda)\) law. Hence
+      \(E[T_k]=k/\lambda\) and \(\mathrm{Var}(T_k)=k/\lambda^2\) (variances add because the gaps are independent: the
+      \(\sqrt k\) law of HW7 again). The CDF is a Poisson tail, since \(\{T_k\le t\}=\{N(t)\ge k\}\):
+      \(F_{T_k}(t)=1-\sum_{j=0}^{k-1}e^{-\lambda t}(\lambda t)^j/j!\).</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 04 PARADOX ============ -->
+<section id="paradox" class="sec">
+  <div class="sec-head"><span class="num">04</span><h2>The inspection paradox: memorylessness in action</h2></div>
+  <p class="lede">An analyst opens the honeypot console at a fixed time \(s\) and waits for the next attempt. Gaps last
+  \(1/\lambda\) on average, so one might expect to wait about half a gap. In fact the wait is a full \(1/\lambda\), and the gap
+  the analyst lands in lasts \(2/\lambda\) on average.</p>
+  <div class="two">
+    <div class="box">
+      <h3>Why</h3>
+      <p><b>Residual wait.</b> No matter what happened before \(s\), \(P(\text{no arrival in }(s,s+u])=e^{-\lambda u}\): the
+      wait is Exp(λ), with mean \(1/\lambda\). This is memorylessness, \(P(W>s+u\mid W>s)=P(W>u)\).</p>
+      <p><b>Covering gap.</b> Looking back, the time since the last arrival (the age) is also about Exp(λ) when \(s\) is large, and
+      it is independent of the wait. So the gap containing \(s\) is a sum of two exponentials, Gamma(2, λ), with density
+      \(\lambda^2 u\,e^{-\lambda u}=\dfrac{u\,f_W(u)}{E[W]}\): long gaps are more likely to contain the inspection time in
+      proportion to their length (length-biased sampling).</p>
+      <p><b>Security reading.</b> Sampling a log at random instants over-represents quiet periods. "Average time between
+      alerts" measured that way is twice the true mean time between alerts.</p>
+    </div>
+    <div class="figure"><div class="fig-title">Gap covering s = T/2, and the wait after s</div><canvas id="cvInsp" class="h360"></canvas><p class="cap mono" id="inspCap"></p></div>
+  </div>
+</section>
+
+<p class="part">Exercise 2 · Parabolic regression and R²</p>
+
+<!-- ============ 05 PARABOLA ============ -->
+<section id="parab" class="sec">
+  <div class="sec-head"><span class="num">05</span><h2>The least-squares parabola</h2></div>
+  <div class="two">
+    <div class="box">
+      <h3>Normal equations</h3>
+      <p>Fit \(\hat y=a+bx+cx^2\) by minimizing \(Q(a,b,c)=\sum_i(y_i-a-bx_i-cx_i^2)^2\). Setting the three partial derivatives to
+      zero gives, writing \(\Sigma\) for \(\sum_{i=1}^n\),</p>
+      $$\begin{pmatrix} n & \Sigma x_i & \Sigma x_i^2\\ \Sigma x_i & \Sigma x_i^2 & \Sigma x_i^3\\ \Sigma x_i^2 & \Sigma x_i^3 & \Sigma x_i^4\end{pmatrix}
+      \begin{pmatrix}a\\ b\\ c\end{pmatrix}=\begin{pmatrix}\Sigma y_i\\ \Sigma x_iy_i\\ \Sigma x_i^2y_i\end{pmatrix},$$
+      $$\text{i.e.}\quad X^\top X\,\boldsymbol\beta=X^\top\mathbf y,$$
+      <p>with design matrix rows \((1,x_i,x_i^2)\). The matrix is positive definite, so the minimum is unique, as soon as there
+      are at least three distinct \(x_i\) (a parabola through three points is determined). The model is non-linear in \(x\) but
+      <em>linear in the parameters</em>, which is all least squares needs.</p>
+      <p>The first equation again gives \(\bar y=a+b\bar x+c\,\overline{x^2}\): the residuals sum to zero. The second and third say that
+      the residuals are orthogonal to \(x\) and to \(x^2\).</p>
+    </div>
+    <div class="box">
+      <h3>Solving it well: orthogonalize</h3>
+      <p>Powers of \(x\) are nearly collinear when \(x\) is far from 0 (for the cars data below, \(\mathrm{corr}(x,x^2)=0.98\)),
+      and \(X^\top X\) becomes badly conditioned. The fix also explains \(R^2\). Replace \(x^2\) by its part that is new
+      with respect to \(1\) and \(x\):</p>
+      $$z_i=x_i^2-\big(\alpha+\beta x_i\big),$$
+      <p>where \(\alpha+\beta x\) is the least-squares line of \(x^2\) on \(x\), so \(z\) is its residual.</p>
+      <p>Then \(\{1,x,x^2\}\) and \(\{1,x,z\}\) span the same space, so they give the same fitted values, and \(z\) is orthogonal
+      to both \(1\) and \(x\). The fit splits into two independent one-variable problems:</p>
+      $$\hat y=\underbrace{\bar y+b_1\,\tilde x}_{\text{the HW8 line}}+\;c\,z,\qquad
+      b_1=\frac{S_{xy}}{S_{xx}}.$$
+      <p>Expanding \(z\) back gives the usual coefficients of the parabola:</p>
+      $$c=\frac{\sum_i z_iy_i}{\sum_i z_i^2},\qquad b=b_1-c\,\beta,\qquad a=\bar y-b_1\bar x-c\,\alpha .$$
+      <p>The curvature \(c\) is measured only by the part of \(x^2\) that \(x\) cannot imitate.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 06 LAB ============ -->
+<section id="lab" class="sec">
+  <div class="sec-head"><span class="num">06</span><h2>Regression lab: line versus parabola</h2></div>
+  <div class="toolbar">
+    <label>dataset <select id="dsSel" class="select">
+      <option value="cars">cars (1920s): speed → stopping distance, n = 50</option>
+      <option value="ans2">Anscombe II (from HW8), n = 11</option>
+      <option value="gen" selected>generator: y = 2 + βx + γx² + noise</option>
+      <option value="custom">your data (paste below)</option></select></label>
+  </div>
+  <div class="toolbar" id="genBox">
+    <label>γ (curvature) <output id="gOut" class="mono"></output><input type="range" id="gSl" min="-2" max="2" step="0.05" value="1"></label>
+    <label>β (slope) <output id="bOut" class="mono"></output><input type="range" id="bSl" min="-4" max="4" step="0.1" value="0"></label>
+    <label>noise σ <output id="sOut" class="mono"></output><input type="range" id="sSl" min="0" max="6" step="0.1" value="1.5"></label>
+    <label>x window centre <output id="cOut" class="mono"></output><input type="range" id="cSl" min="-6" max="6" step="0.25" value="0"></label>
+  </div>
+  <div id="customBox" hidden>
+    <textarea class="txt" id="csvIn" spellcheck="false">x, y
+-3, 8.6
+-2, 4.4
+-1, 0.9
+0, 0.2
+1, 1.4
+2, 3.6
+3, 9.5
+4, 15.8</textarea>
+    <div class="btnrow"><button class="btn2" id="csvGo">use these data</button><span class="note" id="csvMsg"></span></div>
+  </div>
+  <div class="btnrow"><button class="btn2 on" id="tgLin">line</button><button class="btn2 on" id="tgPar">parabola</button><button class="btn2" id="tgRes">parabola residuals</button><button class="btn2" id="resetPts">reset dataset</button><span class="note">click the plot to add a point, drag to move one</span></div>
+  <div class="two">
+    <div class="figure"><div class="fig-title" id="fitTitle">Data, least-squares line and parabola</div><canvas id="cvFit" class="h400 pick"></canvas><p class="cap" id="fitCap"></p></div>
+    <div>
+      <div class="eqline" id="eqLin"></div>
+      <div class="eqline" id="eqPar"></div>
+      <dl class="kpi" id="fitKpi"></dl>
+      <div class="figure"><div class="fig-title">Where the variance of y goes</div><canvas id="cvSplit" class="h230"></canvas><p class="cap mono" id="splitCap"></p></div>
+    </div>
+  </div>
+  <div class="figure"><div class="fig-title">Every R²-type number for this dataset</div><div class="tablewrap"><table class="ledger" id="r2Table"></table></div></div>
+</section>
+
+<!-- ============ 07 R2 ============ -->
+<section id="r2" class="sec">
+  <div class="sec-head"><span class="num">07</span><h2>R² versus r²: what changes with a parabola</h2></div>
+  <div class="two">
+    <div class="box">
+      <h3>Definition, for any least-squares fit with an intercept</h3>
+      $$SST=\sum_i(y_i-\bar y)^2=\underbrace{\sum_i(\hat y_i-\bar y)^2}_{SSR}+\underbrace{\sum_i(y_i-\hat y_i)^2}_{SSE},\qquad
+      R^2=\frac{SSR}{SST}=1-\frac{SSE}{SST}.$$
+      <p>The split holds because the residual vector is orthogonal to every column of \(X\), hence to \(\hat{\mathbf y}-\bar y\mathbf 1\)
+      (the cross term \(2\sum_i(\hat y_i-\bar y)e_i\) vanishes). So \(0\le R^2\le1\), and \(R^2\) is the share of the variability
+      of \(y\) captured by the model.</p>
+      <h3>Linear case: R² = r²</h3>
+      <p>For the line \(\hat y_i-\bar y=b\tilde x_i\) with \(b=S_{xy}/S_{xx}\), so \(SSR=b^2S_{xx}=S_{xy}^2/S_{xx}\) and
+      \(R^2=S_{xy}^2/(S_{xx}S_{yy})=r_{xy}^2\). The fit quality and the correlation are the same number.</p>
+      <h3>General case: R² is still a squared correlation</h3>
+      <p>Because \(\mathbf e\perp\hat{\mathbf y}-\bar y\mathbf 1\), \(\mathrm{Cov}(y,\hat y)=\mathrm{Var}(\hat y)\), therefore</p>
+      $$r_{y\hat y}^2=\frac{\mathrm{Var}(\hat y)^2}{\mathrm{Var}(y)\mathrm{Var}(\hat y)}=\frac{SSR}{SST}=R^2 .$$
+      <p>\(R^2\) is the squared correlation between \(y\) and the <em>fitted values</em> (the "multiple correlation"). For a line,
+      \(\hat y\) is a linear function of \(x\), so \(r_{y\hat y}^2=r_{yx}^2\). For a parabola \(\hat y\) is not linear in \(x\), and the two
+      separate.</p>
+    </div>
+    <div class="box">
+      <h3>Parabola: the exact decomposition</h3>
+      <p>With the orthogonal \(z\) of section 05, \(\hat{\mathbf y}-\bar y\mathbf 1\) is the sum of two orthogonal pieces, so their
+      squared lengths add (Pythagoras):</p>
+      $$SSR_{\text{par}}=\frac{S_{xy}^2}{S_{xx}}+\frac{(\sum_i z_iy_i)^2}{\sum_i z_i^2}
+      \quad\Longrightarrow\quad
+      \boxed{R^2_{\text{par}}=r_{yx}^2+r_{yz}^2}$$
+      <p>where \(r_{yz}\) is the correlation of \(y\) with the new part of \(x^2\) (the semipartial correlation). Consequences:</p>
+      <ul class="impl">
+        <li>\(R^2_{\text{par}}\ge r^2_{yx}\) always: adding a regressor can never increase SSE on the data used for fitting.</li>
+        <li><b>Equality</b> \(R^2_{\text{par}}=r^2_{yx}\) holds <b>if and only if</b> \(r_{yz}=0\), i.e. \(\sum_i z_iy_i=0\), i.e. the
+        fitted curvature is exactly \(c=0\): the best parabola is the best line. In words: the residuals of the line are
+        uncorrelated with \(x^2\).</li>
+        <li>With \(x\) symmetric around its mean (equally spaced, say), \(\mathrm{Cov}(x,x^2)=0\), so \(z=x^2-\overline{x^2}\) and
+        \(R^2_{\text{par}}=r^2_{yx}+r^2_{yx^2}\): two ordinary squared correlations.</li>
+        <li>For a U-shape symmetric around \(\bar x\), \(r_{yx}\approx0\) while \(R^2_{\text{par}}\approx1\): a near-zero Pearson
+        coefficient says nothing about the absence of a relation (HW8, section 07).</li>
+        <li>\(r_{yx}^2\) is <em>not</em> the parabola's \(R^2\) and is not even its "linear part" in an absolute sense: the split
+        depends on which part of the curve was observed (chart below).</li>
+      </ul>
+    </div>
+  </div>
+  <div class="two">
+    <div class="figure"><div class="fig-title">Same true curve, different window: r² and R²<sub>par</sub> vs the window centre</div><canvas id="cvWin" class="h300"></canvas><p class="cap" id="winCap"></p></div>
+    <div class="figure"><div class="fig-title">More flexible is not better: training R² vs leave-one-out R²</div><canvas id="cvDeg" class="h300"></canvas><p class="cap" id="degCap"></p></div>
+  </div>
+  <div class="answer">
+    <h3>Practical differences from the linear case</h3>
+    <ul class="impl">
+      <li><b>R² cannot choose the model.</b> Training \(R^2\) grows with every extra power of \(x\). Use the adjusted
+      \(\bar R^2=1-(1-R^2)\frac{n-1}{n-p-1}\) (\(p\) = number of regressors: 1 for the line, 2 for the parabola), or better an
+      out-of-sample measure such as the leave-one-out \(R^2_{\text{LOO}}=1-\text{PRESS}/SST\), \(\text{PRESS}=\sum_i\big(e_i/(1-h_{ii})\big)^2\).</li>
+      <li><b>No intercept, no identity.</b> Without the constant column the residuals no longer sum to zero, \(SST\ne SSR+SSE\), and the
+      two formulas for \(R^2\) disagree (one can even be negative). Everything above assumes the intercept is in the model.</li>
+      <li><b>Physics can justify the parabola even when R² barely moves.</b> Stopping distance = reaction distance (\(\propto v\)) +
+      braking distance (\(\propto v^2\)). On the cars data the parabola adds only about 1.6 points of \(R^2\) because over 4–25 mph \(v\) and
+      \(v^2\) are 98% correlated: the data cannot separate the two terms, even though the model is right.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ 08 IMPLEMENTATION ============ -->
+<section id="impl" class="sec">
+  <div class="sec-head"><span class="num">08</span><h2>Implementation notes</h2></div>
+  <ul class="impl">
+    <li><b>No stopping-time bias.</b> Every path is simulated until it has at least 20 arrivals <em>and</em> passes time T. The
+      interarrival sample uses the fixed indices \(W_1,\dots,W_{10}\) of each path. Keeping only the gaps that end before T
+      would favour short gaps.</li>
+    <li><b>Constructions.</b> Slots: the number of slots until the next success is Geometric(p); it is drawn in one step by
+      inverting its own discrete CDF, which is identical in distribution to flipping slot by slot but does not cost \(1/p\) draws per
+      arrival. The arrival is placed at the end of its slot (gap = Δ × geometric, mean exactly 1/λ). Gaps: \(-\ln(1-U)/\lambda\). Scatter: blocks of length T with a Poisson count (Knuth's product method, or a normal
+      approximation above mean 600) and sorted uniforms.</li>
+    <li><b>Tests.</b> Kolmogorov–Smirnov distance \(D=\sup_t|\hat F(t)-F(t)|\) against the exact CDFs; the 5% critical value
+      \(1.36/\sqrt m\) applies to independent samples (for the pooled gaps the samples within a path are independent too). For counts,
+      total-variation distance \(\tfrac12\sum_j|\hat p_j-p_j|\).</li>
+    <li><b>Regression.</b> The parabola is solved through the orthogonal basis \(\{1,\tilde x,z\}\), so no 3×3 system is
+      inverted and the leverages are simply \(h_{ii}=1/n+\tilde x_i^2/S_{xx}+z_i^2/\sum_j z_j^2\). Higher degrees for the
+      leave-one-out chart use \(x\) rescaled to \([-1,1]\) and modified Gram–Schmidt on its powers; with orthonormal columns
+      \(q_j\), the fitted values are \(\sum_j(q_j^\top y)q_j\) and \(h_{ii}=\sum_j q_{ij}^2\).</li>
+    <li><b>Data.</b> cars: R <code>datasets::cars</code> (Ezekiel, 1930), 50 cars, speed in mph and distance in feet.
+      Anscombe II: R <code>datasets::anscombe</code>. Seeded mulberry32 generator everywhere; no libraries other than KaTeX.</li>
+  </ul>
+</section>
+
+<footer class="foot mono">HomeWork 9 · HW9 · Statistics, MSc Cybersecurity — Sapienza Università di Roma</footer>
+</main>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
