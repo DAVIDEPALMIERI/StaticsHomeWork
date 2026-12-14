@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HomeWork 10</title>
+<meta name="description" content="Homework 10 – Statistics (MSc Cybersecurity, Sapienza): geometric Brownian motion and Ornstein–Uhlenbeck processes, the Poisson limit of the multinomial, Markov and Chebyshev inequalities.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\(',right:'\\)',display:false}]})"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+
+<aside class="index">
+  <a class="back" href="../">← All homeworks</a>
+  <div class="brand">
+    <span class="stamp">Drift, Pull &amp; Bounds</span>
+    <div><small>GBM · OU · Poisson limit · tail inequalities</small></div>
+  </div>
+  <nav id="toc">
+    <a href="#bridge"><span>01</span>From HW9's counter to SDEs</a>
+    <a href="#sim"><span>02</span>GBM vs OU simulator</a>
+    <a href="#compare"><span>03</span>Shocks and alarms</a>
+    <a href="#multi"><span>04</span>Multinomial → Poisson: proof</a>
+    <a href="#multilab"><span>05</span>Watching the limit</a>
+    <a href="#ineq"><span>06</span>Markov and Chebyshev: proofs</a>
+    <a href="#ineqlab"><span>07</span>Bounds as pictures</a>
+    <a href="#alarm"><span>08</span>Distribution-free alarms</a>
+    <a href="#impl"><span>09</span>Implementation notes</a>
+  </nav>
+  <div class="meta">
+    Statistics · MSc Cybersecurity<br>
+    Sapienza Università di Roma<br>
+    <span class="who">Student: <b>Davide Palmieri 2058889</b></span>
+  </div>
+</aside>
+
+<main>
+<header class="hero">
+  <p class="kicker mono">CASE FILE · HOMEWORK 10 · A.Y. 2026/27</p>
+  <h1>Drift, Pull and Bounds</h1>
+  <p class="sub">Part I takes the HW9 attack counter, turns it into a noise source, and uses that noise to drive two processes:
+  one that compounds forever (geometric Brownian motion) and one that is always pulled back to a baseline (Ornstein–Uhlenbeck).
+  Part II proves that the multinomial becomes Poisson with \(\lambda\) fixed, and shows the joint problem collapses to a single
+  binomial. Part III proves Markov's and Chebyshev's inequalities, draws them, and tests them as alarm rules on real NSL-KDD traffic.</p>
+  <dl class="casefile mono">
+    <div><dt>Part I</dt><dd>Brownian or Poisson-driven noise · exact transitions · shock persistence · threshold alarms</dd></div>
+    <div><dt>Part II</dt><dd>factor-by-factor proof · first-order correction (s − (s−Λ)²)/2n · n·TV → constant</dd></div>
+    <div><dt>Part III</dt><dd>indicator, layer-cake and majorant proofs · Cantelli · real false-alarm rates</dd></div>
+    <div><dt>Stack</dt><dd>vanilla JS + Canvas 2D</dd></div>
+  </dl>
+</header>
+
+<p class="part">Part I · Geometric Brownian motion and Ornstein–Uhlenbeck</p>
+
+<!-- ============ 01 BRIDGE ============ -->
+<section id="bridge" class="sec">
+  <div class="sec-head"><span class="num">01</span><h2>From HW9's attack counter to stochastic differential equations</h2></div>
+  <p class="lede">The HW9 simulator produced a counting process \(N(t)\) with rate \(\lambda\). Subtract its mean and rescale:</p>
+  $$L_\lambda(t)=\frac{N(t)-\lambda t}{\sqrt\lambda},\qquad E[L_\lambda(t)]=0,\quad \mathrm{Var}[L_\lambda(t)]=t .$$
+  <p>This <em>compensated</em> Poisson process has independent, stationary increments with exactly the variance of a Brownian
+  motion. Its jumps have size \(1/\sqrt\lambda\), so as \(\lambda\to\infty\) they shrink while becoming more frequent, and by the
+  CLT \(L_\lambda(t)\xrightarrow{d}\mathcal N(0,t)\): \(L_\lambda\) converges to a Brownian motion \(W\) (Donsker's invariance
+  principle, the HW7 convergence in distribution, now for whole paths). The simulator below lets either \(W\) or \(L_\lambda\)
+  drive the two equations, so "modify the previous simulation" is meant literally.</p>
+  <div class="duo">
+    <div class="method" style="--c:var(--red)">
+      <h3>Geometric Brownian motion: compounding</h3>
+      $$dS_t=\mu S_t\,dt+\sigma S_t\,dW_t$$
+      <p>Changes are <em>proportional</em> to the current level: the size of a botnet, the volume of an exfiltration that grows
+      by a percentage each hour. Itô's formula for \(\ln S\) gives \(d\ln S=(\mu-\tfrac{\sigma^2}{2})dt+\sigma dW\), hence</p>
+      $$S_t=S_0\exp\!\Big[\big(\mu-\tfrac{\sigma^2}{2}\big)t+\sigma W_t\Big],$$
+      $$E[S_t]=S_0e^{\mu t},\qquad \mathrm{Var}[S_t]=S_0^2e^{2\mu t}\big(e^{\sigma^2t}-1\big).$$
+      <p>Lognormal, always positive, no equilibrium: the variance grows exponentially.</p>
+    </div>
+    <div class="method" style="--c:var(--blue)">
+      <h3>Ornstein–Uhlenbeck: mean reversion</h3>
+      $$dX_t=\theta\,(m-X_t)\,dt+\eta\,dW_t$$
+      <p>A restoring force proportional to the distance from the baseline \(m\): CPU load, the request rate of a healthy server.
+      Multiplying by \(e^{\theta t}\) (integrating factor),</p>
+      $$X_t=m+(X_0-m)e^{-\theta t}+\eta\!\int_0^t e^{-\theta(t-s)}dW_s,$$
+      $$\mathrm{Var}[X_t]=\frac{\eta^2}{2\theta}\big(1-e^{-2\theta t}\big).$$
+      <p>Gaussian, with a stationary law \(\mathcal N(m,\eta^2/2\theta)\). A disturbance decays with half-life \(\ln2/\theta\).</p>
+    </div>
+  </div>
+  <div class="two">
+    <div class="box">
+      <h3>The Poisson-driven versions are solvable too</h3>
+      <p>With \(L_\lambda\) in place of \(W\), the GBM equation \(dS=S(\mu\,dt+\sigma\,dL_\lambda)\) has the exact solution</p>
+      $$S_t=S_0\,e^{(\mu-\sigma\sqrt\lambda)t}\Big(1+\frac{\sigma}{\sqrt\lambda}\Big)^{N(t)}:$$
+      <p>between attacks the level decays by the compensator, and each attack multiplies it by \(1+\sigma/\sqrt\lambda\). Taking logs
+      and using \(\ln(1+u)=u-\tfrac{u^2}{2}+O(u^3)\) with \(u=\sigma/\sqrt\lambda\),</p>
+      $$\begin{aligned}\ln\frac{S_t}{S_0}&=(\mu-\sigma\sqrt\lambda)t+N(t)\Big(\frac{\sigma}{\sqrt\lambda}-\frac{\sigma^2}{2\lambda}+\dots\Big)\\&\approx\Big(\mu-\frac{\sigma^2}{2}\Big)t+\sigma L_\lambda(t).\end{aligned}$$
+      <p>The Itô correction \(-\sigma^2/2\) is not a mysterious rule: it is the second-order term of \(\ln(1+u)\) summed over
+      about \(\lambda t\) jumps.</p>
+    </div>
+    <div class="box">
+      <h3>Same moments, different shapes</h3>
+      <p>Both equations are linear, and \(L_\lambda\) has the same mean (0) and the same variance per unit time (1) as \(W\). The first
+      two moments therefore satisfy the same ordinary differential equations whatever the noise:</p>
+      $$\begin{aligned}\tfrac{d}{dt}E[S_t]&=\mu\,E[S_t], \\ \tfrac{d}{dt}E[S_t^2]&=(2\mu+\sigma^2)\,E[S_t^2],\\ \tfrac{d}{dt}E[X_t]&=\theta\,(m-E[X_t]), \\ \tfrac{d}{dt}\mathrm{Var}[X_t]&=\eta^2-2\theta\,\mathrm{Var}[X_t].\end{aligned}$$
+      <p>So the mean and variance curves in the simulator are the same for both noises, while the <em>distributions</em> differ:
+      with few large jumps (small \(\lambda\)) the OU law is skewed and the GBM law is not lognormal. Increase \(\lambda\) and both
+      converge to the Gaussian versions.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 02 SIM ============ -->
+<section id="sim" class="sec">
+  <div class="sec-head"><span class="num">02</span><h2>GBM vs OU simulator</h2></div>
+  <div class="toolbar">
+    <label>driving noise <select id="noise" class="select"><option value="bm">Brownian W</option><option value="poi">compensated Poisson L_λ (HW9)</option></select></label>
+    <label id="lamLbl">λ (jumps per unit time) <output id="lamOut" class="mono"></output><input type="range" id="lam" min="0" max="3" step="0.05" value="1"></label>
+    <label>paths <select id="mSel" class="select"><option>100</option><option selected>800</option><option>3000</option></select></label>
+    <label>seed <input type="number" id="seed" class="select" value="10" style="width:72px"></label>
+  </div>
+  <div class="toolbar">
+    <label>GBM μ <output id="muOut" class="mono"></output><input type="range" id="mu" min="-0.2" max="0.3" step="0.01" value="0.05"></label>
+    <label>GBM σ <output id="sigOut" class="mono"></output><input type="range" id="sig" min="0.02" max="0.6" step="0.01" value="0.2"></label>
+    <label>OU θ <output id="thOut" class="mono"></output><input type="range" id="th" min="0.05" max="3" step="0.05" value="0.8"></label>
+    <label>OU η <output id="etaOut" class="mono"></output><input type="range" id="eta" min="1" max="40" step="1" value="12"></label>
+  </div>
+  <p class="note">Both start at 100 on \([0,10]\) with 500 steps; the OU baseline is \(m=100\). The two processes share the same
+  shocks in every path: the same Brownian increments, or the same attack times.</p>
+  <div class="two">
+    <div class="figure"><div class="fig-title">The driving noise: 6 paths</div><canvas id="cvNoise" class="h260"></canvas></div>
+    <div class="figure"><div class="fig-title">Standard deviation over time (log scale)</div><canvas id="cvSd" class="h260"></canvas></div>
+  </div>
+  <div class="two">
+    <div class="figure"><div class="fig-title">GBM: 40 paths, mean, median, 95% band</div><canvas id="cvGBM" class="h320"></canvas>
+      <div class="btnrow"><button class="btn2" id="logBtn">log scale</button></div></div>
+    <div class="figure"><div class="fig-title">OU: 40 paths, mean, 95% band, stationary band</div><canvas id="cvOU" class="h320"></canvas></div>
+  </div>
+  <div class="two">
+    <div class="figure"><div class="fig-title">GBM at t = 10: histogram vs lognormal</div><canvas id="cvHG" class="h260"></canvas></div>
+    <div class="figure"><div class="fig-title">OU at t = 10: histogram vs normal</div><canvas id="cvHO" class="h260"></canvas></div>
+  </div>
+  <div class="figure"><div class="fig-title">Simulation vs theory at t = 10</div><div class="tablewrap"><table class="ledger" id="simTable"></table></div><p class="cap" id="simCap"></p></div>
+</section>
+
+<!-- ============ 03 COMPARE ============ -->
+<section id="compare" class="sec">
+  <div class="sec-head"><span class="num">03</span><h2>Comparing the trajectories: shocks and alarms</h2>
+  </div>
+  <div class="two">
+    <div class="box">
+      <h3>1 · What happens to a shock</h3>
+      <p>At \(t_0=3\) every path receives an extra +30 (a burst of malicious traffic). Both equations are linear in the state, so the
+      effect can be followed exactly with the same random numbers: the OU path is shifted by \(30e^{-\theta(t-t_0)}\), the GBM path is
+      multiplied by \(1+30/S_{t_0}\). On average</p>
+      $$\Delta_{\text{OU}}(t)=30\,e^{-\theta(t-t_0)}\to0,\qquad \Delta_{\text{GBM}}(t)=30\,e^{\mu(t-t_0)} .$$
+      <p>OU forgets, GBM remembers forever (and even amplifies when \(\mu>0\)). For a detector this is the difference between a
+      transient anomaly and a permanent change of regime.</p>
+    </div>
+    <div class="box">
+      <h3>2 · A fixed alarm threshold</h3>
+      <p>An analyst raises an alert whenever the monitored level exceeds \(K\). With OU the fraction of time above \(K\) settles to a
+      constant, \(1-\Phi\big((K-m)\sqrt{2\theta}/\eta\big)\): a stable false-alarm rate that can be tuned once. With GBM the probability</p>
+      $$P(S_t>K)=1-\Phi\!\left(\frac{\ln(K/S_0)-(\mu-\sigma^2/2)t}{\sigma\sqrt t}\right)$$
+      <p>keeps changing with \(t\): no fixed threshold stays calibrated, which is why growing quantities are monitored on a log
+      scale or through their returns \(\ln(S_{t+\Delta}/S_t)\), which are i.i.d.</p>
+      <div class="toolbar"><label>threshold K <output id="kOut" class="mono">125</output><input type="range" id="kSl" min="105" max="200" step="1" value="125"></label></div>
+    </div>
+  </div>
+  <div class="two">
+    <div class="figure"><div class="fig-title">Mean effect of a +30 shock at t = 3</div><canvas id="cvImp" class="h300"></canvas></div>
+    <div class="figure"><div class="fig-title">P(level &gt; K) and P(crossed K by time t)</div><canvas id="cvThr" class="h300"></canvas><p class="cap mono" id="thrCap"></p></div>
+  </div>
+  <div class="tablewrap"><table class="ledger">
+    <thead><tr><th></th><th>geometric Brownian motion</th><th>Ornstein–Uhlenbeck</th></tr></thead>
+    <tbody>
+      <tr><td>noise enters</td><td>multiplicatively, \(\sigma S\,dW\)</td><td>additively, \(\eta\,dW\)</td></tr>
+      <tr><td>law at time t</td><td>lognormal, positive, right-skewed</td><td>normal, can be negative</td></tr>
+      <tr><td>mean</td><td>\(S_0e^{\mu t}\), exponential</td><td>\(m+(X_0-m)e^{-\theta t}\to m\)</td></tr>
+      <tr><td>variance</td><td>grows like \(e^{(2\mu+\sigma^2)t}\)</td><td>saturates at \(\eta^2/2\theta\)</td></tr>
+      <tr><td>stationary?</td><td>no (log-returns are)</td><td>yes, \(\mathcal N(m,\eta^2/2\theta)\)</td></tr>
+      <tr><td>memory of a shock</td><td>permanent</td><td>half-life \(\ln2/\theta\)</td></tr>
+      <tr><td>discrete-time analogue</td><td>random walk on \(\ln S\)</td><td>AR(1), \(X_{k+1}-m=e^{-\theta\Delta}(X_k-m)+\varepsilon_k\) (HW7)</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<p class="part">Part II · The Poisson limit of the multinomial</p>
+
+<!-- ============ 04 MULTI ============ -->
+<section id="multi" class="sec">
+  <div class="sec-head"><span class="num">04</span><h2>Multinomial → Poisson: statement and proof</h2></div>
+  <p class="lede">A web server receives \(n\) requests. Each is, independently, an SQL injection with probability \(p_1\), a
+  cross-site scripting attempt with probability \(p_2\), a path traversal with probability \(p_3\), or benign. The counts
+  \((K_1,K_2,K_3)\) are multinomial. Let \(n\to\infty\) with \(p_j=\lambda_j/n\), so that the expected number of each attack
+  stays fixed. Write \(\Lambda=\lambda_1+\lambda_2+\lambda_3\) and \(s=k_1+k_2+k_3\).</p>
+  <div class="two">
+    <div class="box">
+      <h3>Theorem and proof</h3>
+      <p>For every fixed \((k_1,k_2,k_3)\),</p>
+      $$P(K_1=k_1,K_2=k_2,K_3=k_3)\longrightarrow\prod_{j=1}^3 e^{-\lambda_j}\frac{\lambda_j^{k_j}}{k_j!}:$$
+      <p>the counts become <em>independent</em> Poisson variables. The multinomial probability is</p>
+      $$\begin{aligned}&\frac{n!}{k_1!\,k_2!\,k_3!\,(n-s)!}\prod_j\Big(\frac{\lambda_j}{n}\Big)^{k_j}\Big(1-\frac{\Lambda}{n}\Big)^{n-s}\\
+      &=\underbrace{\frac{n(n-1)\cdots(n-s+1)}{n^s}}_{(a)}\cdot\underbrace{\Big(1-\frac{\Lambda}{n}\Big)^{n}}_{(b)}\\&\quad\cdot\underbrace{\Big(1-\frac{\Lambda}{n}\Big)^{-s}}_{(c)}\cdot\prod_j\frac{\lambda_j^{k_j}}{k_j!}.\end{aligned}$$
+      <p>(a) is a product of \(s\) factors \(1-i/n\), with \(s\) fixed, so it tends to 1. (b) tends to \(e^{-\Lambda}=\prod_je^{-\lambda_j}\).
+      (c) tends to 1. What remains is the product of the Poisson probabilities. \(\blacksquare\)</p>
+      <p>The covariances confirm the independence in the limit: \(\mathrm{Cov}(K_i,K_j)=-np_ip_j=-\lambda_i\lambda_j/n\to0\), and
+      \(\mathrm{Var}(K_j)=np_j(1-p_j)\to\lambda_j=E[K_j]\), the Poisson signature. Keeping \(p_j\) fixed instead gives \(np_j\to\infty\)
+      and a normal limit (CLT), not a Poisson one.</p>
+    </div>
+    <div class="box">
+      <h3>How fast: the ratio depends only on the total</h3>
+      <p>Divide the multinomial probability by the Poisson product. Every factor that involves the individual \(k_j\) or \(\lambda_j\)
+      cancels:</p>
+      $$\rho_n(s)=\frac{P_{\text{mult}}}{P_{\text{Pois}}}=\frac{n!}{(n-s)!\,n^s}\Big(1-\frac{\Lambda}{n}\Big)^{n-s}e^{\Lambda}.$$
+      <p>Expanding \(\ln(1-x)=-x-x^2/2-\dots\) in \(\ln\rho_n=\sum_{i&lt;s}\ln(1-\tfrac in)+(n-s)\ln(1-\tfrac\Lambda n)+\Lambda\) gives</p>
+      $$\begin{aligned}\ln\rho_n(s)&=\frac{-s(s-1)/2+s\Lambda-\Lambda^2/2}{n}+O(n^{-2})\\&=\frac{s-(s-\Lambda)^2}{2n}+O(n^{-2}).\end{aligned}$$
+      <p>The multinomial is the Poisson product times \(1+\frac{s-(s-\Lambda)^2}{2n}\): too little mass when the total is far from
+      \(\Lambda\), too much near it. Two consequences:</p>
+      <ul class="impl">
+        <li><b>The joint problem is one binomial.</b> Given \(S=K_1+K_2+K_3=s\), both laws split \(s\) as Multinomial\((s;\lambda_j/\Lambda)\).
+        So the total-variation distance between the joint laws equals that between \(\text{Bin}(n,\Lambda/n)\) and \(\text{Poisson}(\Lambda)\).</li>
+        <li><b>The error is of order 1/n</b>, with an explicit constant:
+        \(n\cdot d_{TV}\to\tfrac14E\big|S-(S-\Lambda)^2\big|\), \(S\sim\text{Poisson}(\Lambda)\). The \(\tfrac12\) of the TV distance and the
+        \(\tfrac12\) of the expansion give the \(\tfrac14\).</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 05 MULTI LAB ============ -->
+<section id="multilab" class="sec">
+  <div class="sec-head"><span class="num">05</span><h2>Watching the limit</h2></div>
+  <div class="toolbar">
+    <label>λ₁ SQLi <output id="l1Out" class="mono"></output><input type="range" id="l1" min="0.2" max="8" step="0.1" value="2"></label>
+    <label>λ₂ XSS <output id="l2Out" class="mono"></output><input type="range" id="l2" min="0.2" max="8" step="0.1" value="1.5"></label>
+    <label>λ₃ traversal <output id="l3Out" class="mono"></output><input type="range" id="l3" min="0.2" max="8" step="0.1" value="0.5"></label>
+    <label>requests n <output id="nOut" class="mono"></output><input type="range" id="nSl" min="0.7" max="5" step="0.05" value="1.3"></label>
+  </div>
+  <div class="two">
+    <div class="figure"><div class="fig-title">Marginal of K₁: Binomial(n, λ₁/n) vs Poisson(λ₁)</div><canvas id="cvMarg" class="h280"></canvas></div>
+    <div class="figure"><div class="fig-title">Asymptotic independence: E[K₂ | K₁ = j] for growing n</div><canvas id="cvCond" class="h280"></canvas></div>
+  </div>
+  <div class="two">
+    <div class="figure"><div class="fig-title">Exact total-variation distance of the joint laws vs n</div><canvas id="cvTV" class="h280"></canvas><p class="cap mono" id="tvCap"></p></div>
+    <div class="figure"><div class="fig-title">Ratio multinomial / Poisson as a function of the total s</div><canvas id="cvRatio" class="h280"></canvas></div>
+  </div>
+  <div class="figure"><div class="fig-title">Some joint probabilities</div><div class="tablewrap"><table class="ledger" id="jointTable"></table></div></div>
+</section>
+
+<p class="part">Part III · Markov and Chebyshev</p>
+
+<!-- ============ 06 INEQ ============ -->
+<section id="ineq" class="sec">
+  <div class="sec-head"><span class="num">06</span><h2>Markov's and Chebyshev's inequalities: proofs</h2></div>
+  <div class="two">
+    <div class="box">
+      <h3>Markov: \(X\ge0,\ a>0\ \Rightarrow\ P(X\ge a)\le E[X]/a\)</h3>
+      <p><b>Discrete.</b> Drop the non-negative terms with \(x&lt;a\), then use \(x\ge a\) on the others:</p>
+      $$\begin{aligned}E[X]=\sum_x x\,p(x)&\ge\sum_{x\ge a}x\,p(x)\\&\ge a\sum_{x\ge a}p(x)=a\,P(X\ge a).\end{aligned}$$
+      <p><b>Continuous.</b> The same two steps with a density:</p>
+      $$\begin{aligned}E[X]=\int_0^\infty x f(x)\,dx&\ge\int_a^\infty x f(x)\,dx\\&\ge a\int_a^\infty f(x)\,dx=a\,P(X\ge a).\end{aligned}$$
+      <p><b>Any distribution</b> (discrete, continuous or mixed). Pointwise, \(a\,\mathbf 1\{X\ge a\}\le X\): if \(X\ge a\) the left side is
+      \(a\le X\), otherwise it is \(0\le X\). Expectation is monotone and \(E[\mathbf 1_A]=P(A)\), so \(aP(X\ge a)\le E[X]\).</p>
+      <p><b>As an area.</b> For \(X\ge0\), \(E[X]=\int_0^\infty P(X>t)\,dt\) (the "layer-cake" formula, from Fubini:
+      \(X=\int_0^\infty\mathbf 1\{t&lt;X\}dt\)). The survival curve is non-increasing, so on \([0,a)\) it stays above
+      \(P(X\ge a)\): the area under it contains a rectangle of width \(a\) and height \(P(X\ge a)\). Section 07 draws it.</p>
+      <p><b>When is it sharp?</b> Equality needs \(a\mathbf 1\{X\ge a\}=X\) almost surely: \(X\in\{0,a\}\). The bound cannot be improved
+      without extra information.</p>
+    </div>
+    <div class="box">
+      <h3>Chebyshev: \(P(|X-\mu|\ge\varepsilon)\le\sigma^2/\varepsilon^2\)</h3>
+      <p><b>From Markov.</b> \(Y=(X-\mu)^2\) is non-negative with \(E[Y]=\sigma^2\), and \(\{|X-\mu|\ge\varepsilon\}=\{Y\ge\varepsilon^2\}\):</p>
+      $$\begin{aligned}P(|X-\mu|\ge\varepsilon)&=P\big((X-\mu)^2\ge\varepsilon^2\big)\\&\le\frac{E[(X-\mu)^2]}{\varepsilon^2}=\frac{\sigma^2}{\varepsilon^2}.\end{aligned}$$
+      <p><b>Directly, continuous case.</b></p>
+      $$\begin{aligned}\sigma^2=\int(x-\mu)^2f(x)\,dx&\ge\int_{|x-\mu|\ge\varepsilon}(x-\mu)^2f(x)\,dx\\&\ge\varepsilon^2\,P(|X-\mu|\ge\varepsilon).\end{aligned}$$
+      <p>With \(\varepsilon=k\sigma\): at most \(1/k^2\) of any distribution lies \(k\) or more standard deviations from its mean
+      (25% at \(k=2\), 11.1% at \(k=3\)). Sharp for \(X=\mu\pm k\sigma\) with probability \(\tfrac1{2k^2}\) each and \(X=\mu\) otherwise.</p>
+      <p><b>One unifying idea.</b> Both bounds compute \(E[g(X)]\) for a function \(g\) that lies <em>above</em> the indicator of the
+      tail event: \(g(x)=x/a\) for Markov, \(g(x)=(x-\mu)^2/\varepsilon^2\) for Chebyshev, \(g(x)=e^{t(x-a)}\) for Chernoff. The closer
+      \(g\) hugs the indicator where the probability mass is, the tighter the bound.</p>
+      <p><b>One-sided (Cantelli).</b> For \(u\ge0\), \(P(X-\mu\ge\varepsilon)\le P\big((X-\mu+u)^2\ge(\varepsilon+u)^2\big)\le\frac{\sigma^2+u^2}{(\varepsilon+u)^2}\);
+      the best \(u=\sigma^2/\varepsilon\) gives \(\frac{\sigma^2}{\sigma^2+\varepsilon^2}\), better than Chebyshev for a single tail.</p>
+      <p><b>Payoff.</b> Applied to \(\bar X_n\), whose variance is \(\sigma^2/n\): \(P(|\bar X_n-\mu|\ge\varepsilon)\le\sigma^2/(n\varepsilon^2)\to0\),
+      the weak law of large numbers of HW7 in one line.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 07 INEQ LAB ============ -->
+<section id="ineqlab" class="sec">
+  <div class="sec-head"><span class="num">07</span><h2>Bounds as pictures</h2></div>
+  <div class="toolbar">
+    <label>distribution <select id="distSel" class="select">
+      <option value="exp">Exponential(1)</option><option value="unif">Uniform(0, 2)</option><option value="lnorm">Lognormal(0, 1)</option>
+      <option value="pareto">Pareto(1, α = 3)</option><option value="pois">Poisson(4)</option><option value="two">worst case for Markov: {0, 4}</option>
+      <option value="kdd">NSL-KDD count, normal traffic</option></select></label>
+    <label>threshold a <output id="aOut" class="mono"></output><input type="range" id="aSl" min="0" max="1000" step="1" value="400"></label>
+  </div>
+  <dl class="kpi" id="distKpi"></dl>
+  <div class="two">
+    <div class="figure"><div class="fig-title">Layer cake: E[X] is the area under P(X &gt; t); a·P(X ≥ a) is a rectangle inside it</div><canvas id="cvLayer" class="h300"></canvas><p class="cap mono" id="layerCap"></p></div>
+    <div class="figure"><div class="fig-title">Majorants: functions above the tail indicator</div><canvas id="cvMaj" class="h300"></canvas><p class="cap mono" id="majCap"></p></div>
+  </div>
+  <div class="figure"><div class="fig-title">Exact upper tail P(X ≥ a) against the bounds, over all thresholds</div><canvas id="cvTail" class="h300"></canvas><p class="cap" id="tailCap"></p></div>
+</section>
+
+<!-- ============ 08 ALARM ============ -->
+<section id="alarm" class="sec">
+  <div class="sec-head"><span class="num">08</span><h2>Distribution-free alarms on real traffic</h2></div>
+  <p class="lede">An IDS flags a connection when a feature exceeds \(\mu+k\sigma\), estimated on normal traffic, and the operator wants at most a
+  fraction \(\alpha\) of normal connections flagged. The Gaussian rule \(k=z_{1-\alpha}\) is exact only for normal data. Cantelli
+  (\(k=\sqrt{1/\alpha-1}\)), Chebyshev (\(k=1/\sqrt\alpha\)) and Markov (threshold \(\mu/\alpha\)) <em>guarantee</em> the rate for every
+  distribution with that mean and variance. The data: the 9,711 normal and 12,833 attack connections of NSL-KDD KDDTest+, feature
+  <code>count</code> (connections to the same host in the past 2 seconds) or <code>srv_count</code> (same service).</p>
+  <div class="toolbar">
+    <label>feature <select id="featSel" class="select"><option value="count">count</option><option value="srv_count">srv_count</option></select></label>
+    <label>target false-alarm rate α <output id="alOut" class="mono"></output><input type="range" id="alSl" min="-3" max="-0.7" step="0.05" value="-2"></label>
+  </div>
+  <div class="two">
+    <div class="figure"><div class="fig-title">Promised α vs false-alarm rate actually observed on normal traffic</div><canvas id="cvFPR" class="h400"></canvas></div>
+    <div class="answer"><h3>Reading the result</h3><p id="alarmNote"></p></div>
+  </div>
+  <div class="figure"><div class="tablewrap"><table class="ledger" id="alarmTable"></table></div></div>
+</section>
+
+<!-- ============ 09 IMPLEMENTATION ============ -->
+<section id="impl" class="sec">
+  <div class="sec-head"><span class="num">09</span><h2>Implementation notes</h2></div>
+  <ul class="impl">
+    <li><b>Exact transitions, no Euler error.</b> Brownian noise: \(S_{t+\Delta}=S_te^{(\mu-\sigma^2/2)\Delta+\sigma\sqrt\Delta Z}\) and
+      \(X_{t+\Delta}=m+(X_t-m)e^{-\theta\Delta}+\eta\sqrt{(1-e^{-2\theta\Delta})/2\theta}\;Z\), with the same \(Z\) for both processes.
+      Poisson noise: in each step draw \(N\sim\text{Poisson}(\lambda\Delta)\) jumps at uniform times \(u\) inside the step (HW9's "count, then
+      scatter"); GBM is multiplied by \(e^{(\mu-\sigma\sqrt\lambda)\Delta}(1+\sigma/\sqrt\lambda)^N\), and OU receives
+      \(\frac{\eta}{\sqrt\lambda}\sum e^{-\theta(\Delta-u)}-\eta\sqrt\lambda\frac{1-e^{-\theta\Delta}}{\theta}\) on top of its decay. Both are exact.</li>
+    <li><b>Shock experiment.</b> Linearity makes the shocked path a deterministic function of the unshocked one, so the effect is
+      computed on the same paths, without extra simulation noise from different random numbers.</li>
+    <li><b>Multinomial.</b> Probabilities are computed as Poisson probabilities times \(\rho_n(s)=\exp\{\sum_{i&lt;s}\mathrm{log1p}(-i/n)+(n-s)\mathrm{log1p}(-\Lambda/n)+\Lambda\}\),
+      which stays accurate for \(n=10^5\) where \(n!\) would overflow; TV distances are exact sums.</li>
+    <li><b>Tails.</b> Lognormal through \(\Phi\) (Abramowitz–Stegun erf), Poisson through exact sums, NSL-KDD from the embedded
+      histograms of the full test set (values 0–511).</li>
+    <li><b>No libraries</b> other than KaTeX. Seeded mulberry32 generator and Box–Muller normals.</li>
+  </ul>
+</section>
+
+<footer class="foot mono">HomeWork 10 · HW10 · Statistics, MSc Cybersecurity — Sapienza Università di Roma</footer>
+</main>
+</div>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
