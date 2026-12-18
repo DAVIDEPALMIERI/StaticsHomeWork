@@ -77,8 +77,8 @@ footer{margin-top:60px;border-top:2px solid var(--ink);padding-top:12px;font:11.
     <div>
       <p class="kicker">STATISTICS · A.Y. 2026/27</p>
       <h1>Homework Ledger</h1>
-      <p class="sub">One interactive homework per week: simulations, proofs and their reading in a cybersecurity context.
-      Pick an entry to open it.</p>
+      <p class="sub">The complete set of course homeworks (HW3–HW10): interactive simulations, proofs and their reading in a
+      cybersecurity context. Pick an entry to open it.</p>
     </div>
     <div class="id">
       Student: <b>Davide Palmieri</b><br>
@@ -88,7 +88,7 @@ footer{margin-top:60px;border-top:2px solid var(--ink);padding-top:12px;font:11.
     </div>
   </header>
 
-  <nav class="strip" id="strip" aria-label="Weeks"></nav>
+  <nav class="strip" id="strip" aria-label="Homeworks"></nav>
 
   <div class="bar">
     <h2>Homeworks</h2>
@@ -171,22 +171,17 @@ const HOMEWORKS = [
     href: 'hw3/'
   },
 ];
-const TOTAL_WEEKS = 12;   // length of the week strip
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad = n => String(n).padStart(2, '0');
 const fmtDate = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 const list = [...HOMEWORKS].sort((a, b) => a.n - b.n);
-const done = new Set(HOMEWORKS.map(h => h.n));
-const next = Math.max(0, ...done) + 1;
 
 // week strip
 const strip = document.getElementById('strip');
-strip.innerHTML = '<span class="lbl">WEEK</span>' + Array.from({ length: Math.max(TOTAL_WEEKS, next) }, (_, i) => {
-  const k = i + 1, h = HOMEWORKS.find(x => x.n === k);
-  if (h) return `<a class="wk done" href="${esc(h.href)}" title="${esc(h.title)}">${pad(k)}</a>`;
-  return `<span class="wk${k === next ? ' next' : ''}" title="${k === next ? 'next homework' : ''}">${pad(k)}</span>`;
-}).join('');
+strip.innerHTML = '<span class="lbl">HW</span>' + list.map(h =>
+  `<a class="wk done" href="${esc(h.href)}" title="${esc(h.title)}">${pad(h.n)}</a>`).join('') +
+  `<span class="lbl" style="margin-left:10px">COMPLETE · ${list.length} HOMEWORKS</span>`;
 
 // cards
 function render(filter = '') {
@@ -201,12 +196,6 @@ function render(filter = '') {
       <div class="tags">${h.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>
       <span class="open">Open homework ${h.n} →</span>
     </a>`).join('');
-  if (!f) html += `
-    <div class="card soon" aria-hidden="true">
-      <span class="no">${pad(next)}</span>
-      <h3>Next homework</h3>
-      <p>Coming next week.</p>
-    </div>`;
   document.getElementById('grid').innerHTML = html || '<p class="empty">No homework matches this filter.</p>';
 }
 document.getElementById('q').addEventListener('input', e => render(e.target.value));
